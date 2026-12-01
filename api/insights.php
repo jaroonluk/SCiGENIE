@@ -18,7 +18,7 @@ if (!$bounds['ok']) {
     json_response(['ok' => false, 'error' => $bounds['error']], 422);
 }
 
-$rows = Auth::filterAskRows($log->all(8000, true), !Auth::isSuper());
+$rows = Auth::filterAskRows($log->inRange($bounds['from_ts'], $bounds['to_ts'], true), !Auth::isSuper());
 $categoryNames = [];
 foreach (Auth::filterCategories((new SheetService())->categories()) as $cat) {
     $name = trim((string) ($cat['name'] ?? ''));
@@ -33,17 +33,9 @@ $summary = $log->summarize(
     $bounds['mode'] === 'custom' ? $bounds['to'] : null,
     $categoryNames
 );
-$window = [];
-foreach ($rows as $row) {
-    $ts = strtotime((string) ($row['time'] ?? '')) ?: 0;
-    if ($ts >= $bounds['from_ts'] && $ts <= $bounds['to_ts']) {
-        $window[] = $row;
-    }
-}
-
 json_response([
     'ok' => true,
     'summary' => $summary,
-    'rows' => array_slice($window, 0, 2000),
+    'rows' => array_slice($rows, 0, 2000),
     'scope' => Auth::isSuper() ? 'all' : Auth::allowedCategories(),
 ]);

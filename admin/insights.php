@@ -16,8 +16,10 @@ foreach ($categories as $cat) {
     }
 }
 $log = new AskLog();
-$rows = Auth::filterAskRows($log->all(4000, true), !$isSuper);
-$summary = $log->summarize($rows, 14, null, null, $categoryNames);
+$bounds = $log->rangeBounds(14);
+$periodRows = Auth::filterAskRows($log->inRange($bounds['from_ts'], $bounds['to_ts'], true), !$isSuper);
+$summary = $log->summarize($periodRows, 14, null, null, $categoryNames);
+$rows = array_slice($periodRows, 0, 2000);
 $scopeCats = $isSuper ? 'ทุกหมวด' : implode(', ', $allowed ?? []);
 $adminRows = $isSuper ? $log->adminLog(200) : [];
 
@@ -321,7 +323,7 @@ function category_compare_text(array $summary): string
     <?php if ($isSuper): ?>
     <section class="chart-card table-card review-panel" data-panel="history" hidden>
       <h3>ประวัติการถามรายครั้ง</h3>
-      <p class="hint">แต่ละแถวคือ 1 ครั้งที่ผู้ใช้ถาม กดแถวเพื่อดูคำตอบที่ระบบส่ง</p>
+      <p class="hint">แต่ละแถวคือ 1 ครั้งที่ผู้ใช้ถาม กดแถวเพื่อดูคำตอบที่ระบบส่ง<?php if (count($periodRows) > count($rows)): ?> ตารางนี้แสดง <?= count($rows) ?> รายการล่าสุด จากทั้งหมด <?= count($periodRows) ?> ครั้งในช่วงนี้<?php endif; ?></p>
       <div class="table-wrap log-table-wrap">
         <table class="faq-table log-table">
           <thead>
@@ -335,7 +337,7 @@ function category_compare_text(array $summary): string
             </tr>
           </thead>
           <tbody id="log-body">
-            <?php foreach (array_slice($rows, 0, 80) as $row): ?>
+            <?php foreach ($rows as $row): ?>
               <tr class="faq-row log-row">
                 <td><?= htmlspecialchars(thai_when((string) ($row['time'] ?? ''))) ?></td>
                 <td><span class="tag"><?= htmlspecialchars((string) ($row['visitor'] ?? '-')) ?></span></td>
@@ -407,7 +409,7 @@ function category_compare_text(array $summary): string
   <script>
     window.SCIGENIE_INSIGHTS = <?= json_encode([
         'summary' => $summary,
-        'rows' => array_slice($rows, 0, 400),
+        'rows' => $rows,
         'base' => $base,
         'isSuper' => $isSuper,
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;

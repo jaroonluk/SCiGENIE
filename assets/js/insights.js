@@ -620,7 +620,7 @@
     if (fromTs > 0 && toTs > 0) return ts >= fromTs && ts <= toTs;
     const d = new Date();
     d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() - Math.max(1, days));
+    d.setDate(d.getDate() - Math.max(0, days - 1));
     return ts >= d.getTime();
   }
 
@@ -737,7 +737,7 @@
       body.innerHTML = '<tr><td colspan="6" class="hint">ยังไม่มีประวัติการถามจริงในช่วงนี้</td></tr>';
       return;
     }
-    body.innerHTML = rows.slice(0, 120).map((row) => `
+    body.innerHTML = rows.map((row) => `
       <tr class="faq-row log-row">
         <td>${escapeHtml(thaiWhen(row.time || ""))}</td>
         <td><span class="tag">${escapeHtml(String(row.visitor || "-"))}</span></td>

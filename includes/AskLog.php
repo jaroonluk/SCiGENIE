@@ -77,6 +77,36 @@ class AskLog
     }
 
     /**
+     * Every real question inside the selected timestamps.
+     * Unlike all(), this does not drop older days just because newer rows filled a cap.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function inRange(int $fromTs, int $toTs, bool $realOnly = true): array
+    {
+        if (!is_file($this->file) || $toTs < $fromTs) {
+            return [];
+        }
+        $lines = file($this->file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+        $rows = [];
+        foreach ($lines as $line) {
+            $row = json_decode($line, true);
+            if (!is_array($row) || empty($row['question'])) {
+                continue;
+            }
+            if ($realOnly && !empty($row['sample'])) {
+                continue;
+            }
+            $ts = strtotime((string) ($row['time'] ?? '')) ?: 0;
+            if ($ts < $fromTs || $ts > $toTs) {
+                continue;
+            }
+            $rows[] = $row;
+        }
+        return array_reverse($rows);
+    }
+
+    /**
      * @return array{ok: bool, error: string, mode: string, from: string, to: string, from_ts: int, to_ts: int, days: int}
      */
     public function rangeBounds(int $days = 14, ?string $from = null, ?string $to = null): array
@@ -109,7 +139,7 @@ class AskLog
         }
 
         $days = max(1, $days);
-        $since = strtotime('-' . $days . ' days midnight') ?: strtotime('today');
+        $since = strtotime('-' . ($days - 1) . ' days midnight') ?: strtotime('today');
         $until = strtotime('today 23:59:59') ?: time();
         return [
             'ok' => true,
@@ -217,8 +247,8 @@ class AskLog
             'category_details' => $breakdown['category_details'],
             'by_channel' => $breakdown['by_channel'],
             'category_channels' => $breakdown['category_channels'],
-            'unmatched_groups' => $this->grouped($filtered, false),
-            'matched_groups' => $this->grouped($filtered, true),
+            'unmatched_groups' => $this->grouped($filtered, false, 500),
+            'matched_groups' => $this->grouped($filtered, true, 500),
         ];
     }
 
