@@ -372,6 +372,7 @@ class Matcher
         }
 
         $score += $this->scoreAnswerMatch($faq, $normQ);
+        $score += $this->scoreSchoolLabIntent($faq, $normQ);
 
         return [
             'faq' => $faq,
@@ -390,7 +391,7 @@ class Matcher
         $score = 0;
         $hits = 0;
         foreach ($this->expandQuestionTerms($normQ) as $term) {
-            if (mb_strlen($term) < 4) {
+            if (mb_strlen($term) < 4 || $this->isContactTerm($term)) {
                 continue;
             }
             if (mb_strpos($answerNorm, $term) !== false) {
@@ -406,7 +407,64 @@ class Matcher
 
     private function answerCoversQuestion(array $faq, string $question): bool
     {
-        return $this->scoreAnswerMatch($faq, $this->normalize($question)) >= 14;
+        $norm = $this->normalize($question);
+        return $this->scoreAnswerMatch($faq, $norm) >= 14
+            || $this->scoreSchoolLabIntent($faq, $norm) > 0;
+    }
+
+    /**
+     * Words that appear in contact footers. They must not decide which FAQ wins.
+     */
+    private function isContactTerm(string $term): bool
+    {
+        $n = $this->normalize($term);
+        foreach (['ติดต่อ', 'โทร', 'โทรศัพท์', 'เบอร์', 'เบอร์โทร', 'เบอร์โทรศัพท์', 'phone', 'tel', 'อีเมล', 'email'] as $word) {
+            if ($n === $this->normalize($word)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A request to bring students into a lab should beat an unrelated answer
+     * that only shares a phone number or the word "ติดต่อ".
+     */
+    private function scoreSchoolLabIntent(array $faq, string $normQ): int
+    {
+        if (!$this->questionAsksSchoolLab($normQ) || !$this->faqIsSchoolLab($faq)) {
+            return 0;
+        }
+        return 40;
+    }
+
+    private function questionAsksSchoolLab(string $normQ): bool
+    {
+        $student = mb_strpos($normQ, 'นักเรียน') !== false;
+        $lab = mb_strpos($normQ, 'lab') !== false
+            || mb_strpos($normQ, 'แลป') !== false
+            || mb_strpos($normQ, 'แล็บ') !== false;
+        $visit = mb_strpos($normQ, 'นำ') !== false
+            || mb_strpos($normQ, 'พา') !== false
+            || mb_strpos($normQ, 'ขออนุญาต') !== false
+            || mb_strpos($normQ, 'เข้าทำ') !== false
+            || mb_strpos($normQ, 'เข้าศึกษา') !== false;
+        return $student && $lab && $visit;
+    }
+
+    private function faqIsSchoolLab(array $faq): bool
+    {
+        $blob = $this->normalize(
+            (string) ($faq['question'] ?? '') . ' '
+            . (string) ($faq['keyword'] ?? '') . ' '
+            . (string) ($faq['keyword_back'] ?? '') . ' '
+            . (string) ($faq['answer'] ?? '')
+        );
+        if (mb_strpos($blob, 'school-lab') !== false || mb_strpos($blob, 'schoollab') !== false) {
+            return true;
+        }
+        return mb_strpos($blob, 'labโรงเรียน') !== false
+            || (mb_strpos($blob, 'นำนักเรียน') !== false && (mb_strpos($blob, 'lab') !== false || mb_strpos($blob, 'แลป') !== false));
     }
 
     /**
@@ -429,7 +487,7 @@ class Matcher
             return false;
         }
 
-        if ($score >= 50) {
+        if ($score >= 50 && $this->answerCoversQuestion($picked['faq'], $question)) {
             return true;
         }
 
@@ -453,7 +511,7 @@ class Matcher
         }
 
         foreach ($this->expandQuestionTerms($norm) as $term) {
-            if ($term === '') {
+            if ($term === '' || $this->isContactTerm($term)) {
                 continue;
             }
             foreach (self::SYNONYMS as $key => $list) {

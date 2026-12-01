@@ -158,6 +158,9 @@ class MessengerBot
             self::clearSession($userId);
             return self::welcomeMessages($userId);
         }
+        if (AskGuard::suspicious($text)) {
+            return [self::textMessage('ไม่สามารถประมวลผลข้อความนี้ได้')];
+        }
 
         $fromNumber = self::pickSuggestion($userId, $text);
         if ($fromNumber !== null) {
